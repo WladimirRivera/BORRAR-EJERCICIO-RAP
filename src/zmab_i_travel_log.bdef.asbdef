@@ -1,0 +1,95 @@
+managed;
+define behavior for zmab_i_travel_log alias Travel
+implementation in class zbp_i_travel_log unique
+persistent table ztravel_log_mab
+lock master
+authorization master ( instance )
+etag master last_changed_at
+{
+
+  // administrative fields: read only
+  field ( readonly ) last_change_by, last_changed_at, create_at, create_by;
+
+  // mandatory fields that are required to create a travel
+  field ( mandatory ) agency_id, overall_status,
+  booking_fee, currency_code;
+
+  // dynamic field control
+  field ( features : instance ) travel_id;
+  create;
+  update;
+  delete;
+
+  //actions
+  action ( features : instance ) acceptTravel
+    result [1] $self;
+  action ( features : instance ) rejectTravel
+    result [1] $self;
+  action createTravelByTemplate result [1] $self;
+
+  // validations
+  validation validateCustomer on save
+  { field
+    customer_id; }
+  validation validateDates on save
+  { field
+    begin_date, end_date; }
+  validation validateStatus on save
+  { field
+    overall_status; }
+
+  association _Booking { create; }
+  mapping for ztravel_log corresponding;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+define behavior for zmab_i_booking_log alias Booking
+implementation in class zbp_i_booking_log unique
+persistent table zbooking_log_mab
+lock dependent by _Travel
+authorization dependent by _Travel
+etag master last_change_at
+//etag master last_change   Comentado
+{
+  // static fields control
+  field ( readonly ) travel_id;
+  field ( mandatory ) carrier_id, connection_id,
+  flight_date, booking_status;
+  update;
+  delete;
+  //validations
+  validation validateStatus on save
+  { field
+    booking_status; }
+  //determinations
+  determination calculateTotalFlightPrice on modify
+  { field flight_price, currency_code; }
+
+  association _Travel { }
+  association _BookingSupplement { create; }
+  //
+  mapping for zbooking_log corresponding;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+define behavior for zmab_i_booksuppl_log alias Supplement
+implementation in class zbp_i_booksuppl_log unique
+with unmanaged save
+etag master last_changed_at
+lock dependent by _Travel
+early numbering
+authorization dependent by _Travel
+{
+  field ( readonly ) travel_id, booking_id;
+  field ( mandatory ) supplement_id, price;
+  update;
+  delete;
+  //determinations
+  determination calculateTotalSupplPrice on modify
+  {
+    field price, currency; }
+
+  association _Travel { }
+  association _Booking { }
+  mapping for zlog_log corresponding;
+}
